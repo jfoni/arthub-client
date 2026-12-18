@@ -29,6 +29,6 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     "**/*.mts"
-  ],
+, "../server/src/lib/api.ts", "../server/src/models/User.ts", "../server/src/lib/db.ts"  ],
   "exclude": ["node_modules"]
 }

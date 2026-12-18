@@ -2,14 +2,17 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Navbar, { NavbarUser } from "./Navbar";
-
+import { apiFetch } from "@/lib/api";
 export default function NavbarWrapper() {
   const [user, setUser] = useState<NavbarUser | null>(null);
 
   const loadSession = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
-      if (!res.ok) return;
+      const res = await apiFetch("/api/auth/me", { cache: "no-store" });
+      if (!res.ok) {
+        setUser(null);
+        return;
+      }
       const data = await res.json();
       setUser(data.user ?? null);
     } catch {
@@ -26,7 +29,7 @@ export default function NavbarWrapper() {
 
   const handleLogout = async () => {
     setUser(null);
-    await fetch("/api/auth/logout", { method: "POST" });
+    await apiFetch("/api/auth/logout", { method: "POST" });
     window.dispatchEvent(new Event("arthub-auth-change"));
   };
 

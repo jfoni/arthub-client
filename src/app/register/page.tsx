@@ -1,31 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-
-const handleGoogleAuth = async () => {
-  await authClient.signIn.social({
-    provider: "google",
-    callbackURL: "/",
-  });
-};
 
 export default function RegisterPage() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"user" | "artist">("user");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [role, setRole] = useState<"user" | "artist">("user");
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleRegister = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
 
@@ -36,165 +30,157 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/register", {
+      const res = await apiFetch("/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, confirmPassword, role }),
+        body: JSON.stringify({ name, email, role, password, confirmPassword }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.message || "Could not create account.");
+        setError(data.message || "Registration failed.");
         return;
       }
       window.dispatchEvent(new Event("arthub-auth-change"));
       router.push(data.redirectTo || "/");
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setError("Could not reach server. Check if backend is running on :5000.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleGoogleAuth = async () => {
+  const handleGoogleRegister = async () => {
     setError("");
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/google-exchange", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email || "collector@gmail.com",
-          name: name || "Google Member",
-          role,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.message || "Google sign-in failed.");
-        return;
-      }
-      window.dispatchEvent(new Event("arthub-auth-change"));
-      router.push("/");
-      router.refresh();
-    } finally {
-      setLoading(false);
-    }
+    await authClient.signIn.social({
+      provider: "google",
+      callbackURL: "/",
+    });
   };
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-md items-center px-5 py-12">
-      <div className="w-full rounded-3xl border border-[#C8D6D9] bg-[#F3F7F8] p-7 shadow-sm dark:border-[#273640] dark:bg-[#172128]">
-        <h1 className="font-serif text-3xl font-semibold text-[#1C262D] dark:text-[#E8EFF1]">
-          Join ArtHub
-        </h1>
-        <p className="mt-1.5 text-sm text-[#54626F] dark:text-[#9FB0BA]">
-          Create a collector or artist account.
+    <main className="min-h-[85vh] flex items-center justify-center px-4 py-12 bg-[#e2eaeb]/40">
+      <div className="w-full max-w-md rounded-2xl bg-white border border-[#54626f]/15 p-8 shadow-sm">
+        <h1 className="text-3xl font-serif text-[#54626f]">Join ArtHub</h1>
+        <p className="text-sm text-[#54626f]/75 mt-1">
+          Create a buyer or artist account.
         </p>
 
-        <form onSubmit={handleRegister} className="mt-6 space-y-4">
-          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#C8D6D9] bg-[#E2EAEB]/70 p-1 dark:border-[#273640] dark:bg-[#0D1317]">
-            {(
-              [
-                { value: "user", label: "User (Buyer)" },
-                { value: "artist", label: "Artist" },
-              ] as const
-            ).map((opt) => (
+        {error && (
+          <div className="mt-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <div>
+            <label className="block text-sm text-[#54626f] mb-1">Full Name</label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Jannatul Ferdous Oni"
+              className="w-full rounded-xl border border-[#54626f]/25 px-3.5 py-2.5 text-sm outline-none focus:border-[#54626f]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm text-[#54626f] mb-1">Email</label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="w-full rounded-xl border border-[#54626f]/25 px-3.5 py-2.5 text-sm outline-none focus:border-[#54626f]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm text-[#54626f] mb-1">Account Role</label>
+            <div className="grid grid-cols-2 gap-2">
+              {(["user", "artist"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRole(r)}
+                  className={`rounded-xl py-2 text-sm border transition ${
+                    role === r
+                      ? "bg-[#54626f] text-white border-[#54626f]"
+                      : "bg-white text-[#54626f] border-[#54626f]/25"
+                  }`}
+                >
+                  {r === "user" ? "User (Buyer)" : "Artist"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm text-[#54626f] mb-1">Password</label>
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                className="w-full rounded-xl border border-[#54626f]/25 px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-[#54626f]"
+              />
               <button
-                key={opt.value}
                 type="button"
-                onClick={() => setRole(opt.value)}
-                className={`rounded-xl py-2 text-sm font-medium transition ${
-                  role === opt.value
-                    ? "bg-[#54626F] text-white dark:bg-[#E2EAEB] dark:text-[#0D1317]"
-                    : "text-[#54626F] dark:text-[#9FB0BA]"
-                }`}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#54626f]/70"
               >
-                {opt.label}
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
-            ))}
+            </div>
           </div>
 
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Full Name"
-            className="w-full rounded-xl border border-[#C8D6D9] bg-white px-4 py-2.5 text-sm dark:border-[#273640] dark:bg-[#0D1317]"
-          />
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email"
-            className="w-full rounded-xl border border-[#C8D6D9] bg-white px-4 py-2.5 text-sm dark:border-[#273640] dark:bg-[#0D1317]"
-          />
-
-          <div className="relative">
-            <input
-              type={showPassword ? "text" : "password"}
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password (min 8 chars)"
-              className="w-full rounded-xl border border-[#C8D6D9] bg-white px-4 py-2.5 pr-11 text-sm dark:border-[#273640] dark:bg-[#0D1317]"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#54626F] hover:text-[#1C262D] dark:text-[#9FB0BA] dark:hover:text-white"
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+          <div>
+            <label className="block text-sm text-[#54626f] mb-1">Confirm Password</label>
+            <div className="relative">
+              <input
+                type={showConfirm ? "text" : "password"}
+                required
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Repeat password"
+                className="w-full rounded-xl border border-[#54626f]/25 px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-[#54626f]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#54626f]/70"
+              >
+                {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
-
-          <div className="relative">
-            <input
-              type={showConfirmPassword ? "text" : "password"}
-              required
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Confirm Password"
-              className="w-full rounded-xl border border-[#C8D6D9] bg-white px-4 py-2.5 pr-11 text-sm dark:border-[#273640] dark:bg-[#0D1317]"
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPassword((prev) => !prev)}
-              aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#54626F] hover:text-[#1C262D] dark:text-[#9FB0BA] dark:hover:text-white"
-            >
-              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-
-          {error && <p className="text-sm text-rose-600">{error}</p>}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-full bg-[#54626F] py-3 text-sm font-medium text-white transition hover:bg-[#414D58] disabled:opacity-60 dark:bg-[#E2EAEB] dark:text-[#0D1317]"
+            className="w-full rounded-xl bg-[#54626f] text-white py-2.5 text-sm font-medium hover:opacity-95 disabled:opacity-60"
           >
-            {loading ? "Creating account..." : "Register"}
+            {loading ? "Creating account..." : "Create Account"}
           </button>
         </form>
 
         <button
           type="button"
-          onClick={handleGoogleAuth}
-          disabled={loading}
-          className="mt-3 w-full rounded-full border border-[#C8D6D9] bg-white py-2.5 text-sm font-medium text-[#1C262D] transition hover:bg-[#E2EAEB]/60 dark:border-[#273640] dark:bg-[#0D1317] dark:text-[#E8EFF1]"
+          onClick={handleGoogleRegister}
+          className="mt-3 w-full rounded-xl border border-[#54626f]/25 py-2.5 text-sm text-[#54626f] hover:bg-[#e2eaeb]/50"
         >
           Continue with Google (BetterAuth)
         </button>
 
-        <p className="mt-5 text-center text-sm text-[#54626F] dark:text-[#9FB0BA]">
+        <p className="mt-6 text-center text-sm text-[#54626f]/80">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-[#1C262D] underline dark:text-white">
-            Login
+          <Link href="/login" className="underline font-medium text-[#54626f]">
+            Sign in
           </Link>
         </p>
       </div>
