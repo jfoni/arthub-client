@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { connectDB } from "@/lib/db";
+import User from "@/models/User";
 import {
   AUTH_COOKIE_NAME,
   authCookieOptions,
@@ -7,21 +9,9 @@ import {
   type AppRole,
 } from "@/lib/auth";
 
-declare global {
-  // eslint-disable-next-line no-var
-  var __arthubUsers:
-    | Map<
-        string,
-        { id: string; name: string; email: string; role: AppRole; passwordHash?: string }
-      >
-    | undefined;
-}
-
-const usersByEmail = globalThis.__arthubUsers ?? new Map();
-globalThis.__arthubUsers = usersByEmail;
-
 export async function POST(req: NextRequest) {
   try {
+    await connectDB();
     const body = await req.json();
     const name = String(body.name || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
@@ -41,21 +31,22 @@ export async function POST(req: NextRequest) {
     if (password !== confirmPassword) {
       return NextResponse.json({ message: "Passwords do not match." }, { status: 400 });
     }
-    if (usersByEmail.has(email)) {
+
+    const existing = await User.findOne({ email });
+    if (existing) {
       return NextResponse.json({ message: "Email is already registered." }, { status: 409 });
     }
 
-    const user = {
-      id: crypto.randomUUID(),
+    const user = await User.create({
       name,
       email,
-      role: requestedRole,
       passwordHash: hashPassword(password),
-    };
-    usersByEmail.set(email, user);
+      role: requestedRole,
+      provider: "credentials",
+    });
 
     const token = signAuthToken({
-      sub: user.id,
+      sub: String(user._id),
       name: user.name,
       email: user.email,
       role: user.role,
@@ -65,7 +56,7 @@ export async function POST(req: NextRequest) {
       {
         token,
         redirectTo: "/",
-        user: { id: user.id, name: user.name, email: user.email, role: user.role },
+        user: { id: String(user._id), name: user.name, email: user.email, role: user.role },
       },
       { status: 201 }
     );
