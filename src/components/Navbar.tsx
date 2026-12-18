@@ -63,7 +63,8 @@ function BrandMark() {
 }
 
 export default function Navbar({ user, onLogout }: NavbarProps) {
-  const pathname = usePathname();
+  const rawPathname = usePathname() || "/";
+  const pathname = rawPathname === "" ? "/" : rawPathname;
   const router = useRouter();
   const { theme, setTheme } = useTheme();
 
@@ -82,18 +83,35 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
         setDashOpen(false);
       }
     };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDashOpen(false);
+        setMobileOpen(false);
+      }
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, []);
 
+  const closeMenus = () => {
+    setDashOpen(false);
+    setMobileOpen(false);
+  };
+
   const isActive = (href: string) => {
+    if (!mounted) return false;
     if (href === "/") return pathname === "/";
-    return pathname.startsWith(href);
+    return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   const handleLogoutClick = () => {
-    setDashOpen(false);
-    setMobileOpen(false);
+    closeMenus();
     onLogout();
     router.push("/login");
   };
@@ -103,20 +121,31 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
     { label: "Browse Artworks", href: "/artworks" },
   ];
 
+  const dashboardItems = user
+    ? (Object.entries(DASHBOARD_ROUTES) as [UserRole, { label: string; href: string }][]).filter(
+        ([role]) => role === user.role || user.role === "admin"
+      )
+    : [];
+
   return (
     <header className="sticky top-0 z-50 border-b border-[#C8D6D9]/80 bg-[#F3F7F8]/85 backdrop-blur-xl dark:border-[#273640]/80 dark:bg-[#0D1317]/85">
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-6 px-5 sm:px-6 lg:px-8">
-        <Link href="/" onClick={() => setMobileOpen(false)} aria-label="ArtHub Home">
+        <Link href="/" onClick={closeMenus} aria-label="ArtHub Home">
           <BrandMark />
         </Link>
 
-        <nav className="hidden items-center gap-2 rounded-full border border-[#C8D6D9]/90 bg-[#E2EAEB]/65 p-1.5 dark:border-[#273640] dark:bg-[#172128]/80 md:flex">
+        <nav
+          aria-label="Primary navigation"
+          className="hidden items-center gap-2 rounded-full border border-[#C8D6D9]/90 bg-[#E2EAEB]/65 p-1.5 dark:border-[#273640] dark:bg-[#172128]/80 md:flex"
+        >
           {navLinks.map((item) => {
             const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={closeMenus}
+                aria-current={active ? "page" : undefined}
                 className={`whitespace-nowrap rounded-full px-5 py-2 text-sm font-medium transition-all ${
                   active
                     ? "bg-[#54626F] text-white shadow-2xs dark:bg-[#E2EAEB] dark:text-[#0D1317]"
@@ -134,8 +163,9 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
                 type="button"
                 onClick={() => setDashOpen((prev) => !prev)}
                 aria-expanded={dashOpen}
+                aria-haspopup="menu"
                 className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-5 py-2 text-sm font-medium transition-all ${
-                  pathname.startsWith("/dashboard")
+                  mounted && pathname.startsWith("/dashboard")
                     ? "bg-[#54626F] text-white dark:bg-[#E2EAEB] dark:text-[#0D1317]"
                     : "text-[#54626F] hover:text-[#1C262D] dark:text-[#9FB0BA] dark:hover:text-white"
                 }`}
@@ -148,7 +178,10 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
               </button>
 
               {dashOpen && (
-                <div className="absolute right-0 mt-3 w-64 rounded-2xl border border-[#C8D6D9] bg-[#F3F7F8] p-2 shadow-xl dark:border-[#273640] dark:bg-[#172128]">
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-3 w-64 rounded-2xl border border-[#C8D6D9] bg-[#F3F7F8] p-2 shadow-xl dark:border-[#273640] dark:bg-[#172128]"
+                >
                   <div className="border-b border-[#C8D6D9]/70 px-3.5 py-2.5 dark:border-[#273640]">
                     <p className="truncate text-sm font-medium text-[#1C262D] dark:text-[#E8EFF1]">
                       {user.name}
@@ -157,13 +190,32 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
                       {user.role}
                     </p>
                   </div>
-                  <Link
-                    href={DASHBOARD_ROUTES[user.role].href}
-                    onClick={() => setDashOpen(false)}
-                    className="mt-1.5 flex items-center rounded-xl px-3.5 py-2.5 text-sm text-[#1C262D] hover:bg-[#E2EAEB] dark:text-[#E8EFF1] dark:hover:bg-[#22313B]"
-                  >
-                    {DASHBOARD_ROUTES[user.role].label}
-                  </Link>
+
+                  <div className="mt-1.5 space-y-1">
+                    {dashboardItems.map(([role, item]) => {
+                      const active = isActive(item.href);
+                      return (
+                        <Link
+                          key={role}
+                          role="menuitem"
+                          href={item.href}
+                          onClick={closeMenus}
+                          className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm transition-colors ${
+                            active
+                              ? "bg-[#54626F] text-white dark:bg-[#E2EAEB] dark:text-[#0D1317]"
+                              : "text-[#1C262D] hover:bg-[#E2EAEB] dark:text-[#E8EFF1] dark:hover:bg-[#22313B]"
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          {role === user.role && (
+                            <span className="text-[11px] uppercase tracking-wider opacity-75">
+                              Primary
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -171,7 +223,7 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
-          {mounted && (
+          {mounted ? (
             <button
               type="button"
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
@@ -180,6 +232,8 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+          ) : (
+            <span className="h-10 w-10 rounded-full border border-[#C8D6D9]/60 bg-[#E2EAEB]/40 dark:border-[#273640] dark:bg-[#172128]/40" />
           )}
 
           {user ? (
@@ -195,12 +249,20 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
             <div className="flex items-center gap-2">
               <Link
                 href="/login"
-                className="whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium text-[#54626F] transition hover:bg-[#E2EAEB]/70 hover:text-[#1C262D] dark:text-[#9FB0BA] dark:hover:bg-[#172128] dark:hover:text-white"
+                onClick={closeMenus}
+                aria-current={isActive("/login") ? "page" : undefined}
+                className={`whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition ${
+                  isActive("/login")
+                    ? "bg-[#E2EAEB] text-[#1C262D] dark:bg-[#22313B] dark:text-white"
+                    : "text-[#54626F] hover:bg-[#E2EAEB]/70 hover:text-[#1C262D] dark:text-[#9FB0BA] dark:hover:bg-[#172128] dark:hover:text-white"
+                }`}
               >
                 Login
               </Link>
               <Link
                 href="/register"
+                onClick={closeMenus}
+                aria-current={isActive("/register") ? "page" : undefined}
                 className="whitespace-nowrap rounded-full bg-[#54626F] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#414D58] dark:bg-[#E2EAEB] dark:text-[#0D1317] dark:hover:bg-white"
               >
                 Join ArtHub
@@ -210,7 +272,7 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
         </div>
 
         <div className="flex items-center gap-2 md:hidden">
-          {mounted && (
+          {mounted ? (
             <button
               type="button"
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
@@ -219,11 +281,14 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+          ) : (
+            <span className="h-10 w-10 rounded-full border border-[#C8D6D9]/60 bg-[#E2EAEB]/40 dark:border-[#273640] dark:bg-[#172128]/40" />
           )}
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label="Toggle navigation menu"
+            aria-expanded={mobileOpen}
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#C8D6D9] bg-[#E2EAEB]/60 text-[#1C262D] dark:border-[#273640] dark:bg-[#172128] dark:text-[#E8EFF1]"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -238,7 +303,7 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileOpen(false)}
+                onClick={closeMenus}
                 className={`rounded-xl px-4 py-2.5 text-sm font-medium ${
                   isActive(item.href)
                     ? "bg-[#54626F] text-white dark:bg-[#E2EAEB] dark:text-[#0D1317]"
@@ -249,15 +314,21 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
               </Link>
             ))}
 
-            {user && (
-              <Link
-                href={DASHBOARD_ROUTES[user.role].href}
-                onClick={() => setMobileOpen(false)}
-                className="rounded-xl px-4 py-2.5 text-sm font-medium text-[#54626F] hover:bg-[#E2EAEB]/70 dark:text-[#9FB0BA]"
-              >
-                {DASHBOARD_ROUTES[user.role].label}
-              </Link>
-            )}
+            {user &&
+              dashboardItems.map(([role, item]) => (
+                <Link
+                  key={role}
+                  href={item.href}
+                  onClick={closeMenus}
+                  className={`rounded-xl px-4 py-2.5 text-sm font-medium ${
+                    isActive(item.href)
+                      ? "bg-[#54626F] text-white dark:bg-[#E2EAEB] dark:text-[#0D1317]"
+                      : "text-[#54626F] hover:bg-[#E2EAEB]/70 dark:text-[#9FB0BA]"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              ))}
 
             <div className="mt-2 border-t border-[#C8D6D9] pt-3 dark:border-[#273640]">
               {user ? (
@@ -273,14 +344,18 @@ export default function Navbar({ user, onLogout }: NavbarProps) {
                 <div className="flex gap-2.5">
                   <Link
                     href="/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex-1 whitespace-nowrap rounded-xl border border-[#C8D6D9] bg-[#E2EAEB]/70 py-2.5 text-center text-sm font-medium text-[#1C262D] dark:border-[#273640] dark:bg-[#172128] dark:text-[#E8EFF1]"
+                    onClick={closeMenus}
+                    className={`flex-1 whitespace-nowrap rounded-xl border py-2.5 text-center text-sm font-medium ${
+                      isActive("/login")
+                        ? "border-[#54626F] bg-[#54626F] text-white dark:border-[#E2EAEB] dark:bg-[#E2EAEB] dark:text-[#0D1317]"
+                        : "border-[#C8D6D9] bg-[#E2EAEB]/70 text-[#1C262D] dark:border-[#273640] dark:bg-[#172128] dark:text-[#E8EFF1]"
+                    }`}
                   >
                     Login
                   </Link>
                   <Link
                     href="/register"
-                    onClick={() => setMobileOpen(false)}
+                    onClick={closeMenus}
                     className="flex-1 whitespace-nowrap rounded-xl bg-[#54626F] py-2.5 text-center text-sm font-medium text-white dark:bg-[#E2EAEB] dark:text-[#0D1317]"
                   >
                     Join ArtHub
